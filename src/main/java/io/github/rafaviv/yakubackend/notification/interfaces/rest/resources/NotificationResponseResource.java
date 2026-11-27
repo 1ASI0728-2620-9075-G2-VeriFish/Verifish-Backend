@@ -11,5 +11,6 @@ public record NotificationResponseResource(
     BigDecimal triggerValue,
     String triggerSensorType,
     String triggerHardwareStatus,
+    Long pondId,
     LocalDateTime createdAt
 ) {}

@@ -4,6 +4,7 @@ public record ProcessGroupedTelemetryCommand(
         String deviceId,
         Double temperature,
         Double turbidity,
-        Double ica
+        Double ica,
+        Double ph
 ) {
 }

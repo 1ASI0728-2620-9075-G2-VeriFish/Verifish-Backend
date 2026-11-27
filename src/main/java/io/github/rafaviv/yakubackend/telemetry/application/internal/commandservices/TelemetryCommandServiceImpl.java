@@ -1,8 +1,8 @@
 package io.github.rafaviv.yakubackend.telemetry.application.internal.commandservices;
 
+import java.math.BigDecimal;
 import io.github.rafaviv.yakubackend.telemetry.application.outboundservices.acl.ExternalEquipmentService;
 import io.github.rafaviv.yakubackend.telemetry.domain.model.aggregates.SensorReading;
-import io.github.rafaviv.yakubackend.telemetry.domain.model.commands.GenerateAggregatesCommand;
 import io.github.rafaviv.yakubackend.telemetry.domain.model.commands.ProcessGroupedTelemetryCommand;
 import io.github.rafaviv.yakubackend.telemetry.domain.model.events.ThresholdBreachedEvent;
 import io.github.rafaviv.yakubackend.telemetry.domain.model.valueobjects.MeasurementValue;
@@ -71,6 +71,10 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
             sensorReadingRepository.save(new SensorReading(pondId, SensorType.ICA,
                     new MeasurementValue(command.ica(), "INDEX"), now));
         }
+        if (command.ph() != null) {
+            sensorReadingRepository.save(new SensorReading(pondId, SensorType.PH,
+                    new MeasurementValue(command.ph(), "pH"), now));
+        }
 
         try {
             // Resolucion de Identidad
@@ -80,25 +84,45 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
             thresholdRepository.findBySpecies(Species.valueOf(speciesName)).ifPresentOrElse(threshold -> {
                 int anomaliesCount = 0;
                 StringBuilder messageBuilder = new StringBuilder();
+                SensorType firstSensor = null;
+                Double firstValue = null;
                 messageBuilder.append("Anomalies detected: ");
 
                 // Validacion de Parametros (Lógica Condicional Segura)
                 if (command.temperature() != null && threshold.isTemperatureViolation(command.temperature())) {
                     anomaliesCount++;
+                    firstSensor = SensorType.TEMPERATURE;
+                    firstValue = command.temperature();
                     messageBuilder.append(String.format("TEMPERATURE level is %.2f (Allowed: [%.2f, %.2f]). ",
                             command.temperature(), threshold.getMinTemperature(), threshold.getMaxTemperature()));
                 }
 
                 if (command.turbidity() != null && threshold.isTurbidityViolation(command.turbidity())) {
                     anomaliesCount++;
+                    if (firstSensor == null) {
+                        firstSensor = SensorType.TURBIDITY;
+                        firstValue = command.turbidity();
+                    }
                     messageBuilder.append(String.format("TURBIDITY level is %.2f (Allowed: [%.2f, %.2f]). ",
                             command.turbidity(), threshold.getMinTurbidity(), threshold.getMaxTurbidity()));
+                }
+                if (command.ph() != null && threshold.isPhViolation(command.ph())) {
+                    anomaliesCount++;
+                    if (firstSensor == null) {
+                        firstSensor = SensorType.PH;
+                        firstValue = command.ph();
+                    }
+                    messageBuilder.append(String.format("PH level is %.2f (Allowed: [%.2f, %.2f]). ",
+                            command.ph(), threshold.getMinPh(), threshold.getMaxPh()));
                 }
 
                 // Evaluacion de Escalamiento
                 if (anomaliesCount == 0) {
                     return; // Silent finish
                 }
+
+                BigDecimal triggerValue = BigDecimal.valueOf(firstValue);
+                String triggerSensor = firstSensor.name();
 
                 String severity;
                 if (anomaliesCount == 1) {
@@ -109,7 +133,9 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
                             pondId,
                             targetUserId,
                             severity,
-                            "[" + severity + "] " + messageBuilder.toString());
+                            "[" + severity + "] " + messageBuilder.toString(),
+                            triggerValue,
+                            triggerSensor);
                     eventPublisher.publishEvent(event);
                 } else {
                     severity = "CRITICAL";
@@ -119,12 +145,14 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
                     String finalMessage = "[" + severity + "] " + messageBuilder.toString();
 
                     // Alerta al Admin
-                    eventPublisher.publishEvent(new ThresholdBreachedEvent(pondId, adminId, severity, finalMessage));
+                    eventPublisher.publishEvent(new ThresholdBreachedEvent(
+                            pondId, adminId, severity, finalMessage, triggerValue, triggerSensor));
 
                     // Alerta al Operador (si es distinto al Admin)
                     if (!adminId.equals(operatorId)) {
                         eventPublisher
-                                .publishEvent(new ThresholdBreachedEvent(pondId, operatorId, severity, finalMessage));
+                                .publishEvent(new ThresholdBreachedEvent(
+                                pondId, operatorId, severity, finalMessage, triggerValue, triggerSensor));
                     }
                 }
             }, () -> {
@@ -134,12 +162,6 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
         } catch (Exception e) {
             log.warn("Failed to evaluate telemetry rules for pond {}: {}", pondId, e.getMessage());
         }
-    }
-
-    @Override
-    @Transactional
-    public void handle(GenerateAggregatesCommand command) {
-        // Batch processing logic placeholder
     }
 
     @Override
@@ -158,6 +180,8 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
                     command.maxTemperature(),
                     command.minTurbidity(),
                     command.maxTurbidity());
+            threshold.configurePh(command.minPh(), command.maxPh());
+            threshold.configureMinIca(command.ica());
             thresholdRepository.save(threshold);
         } else {
             threshold = new io.github.rafaviv.yakubackend.telemetry.domain.model.aggregates.Threshold(
@@ -166,6 +190,8 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
                     command.maxTemperature(),
                     command.minTurbidity(),
                     command.maxTurbidity());
+            threshold.configurePh(command.minPh(), command.maxPh());
+            threshold.configureMinIca(command.ica());
             thresholdRepository.save(threshold);
         }
 

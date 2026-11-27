@@ -10,7 +10,10 @@ public class ConfigureThresholdCommandFromResourceAssembler {
                 resource.minTemperature(),
                 resource.maxTemperature(),
                 resource.minTurbidity(),
-                resource.maxTurbidity()
+                resource.maxTurbidity(),
+                resource.minPh(),
+                resource.maxPh(),
+                resource.ica()
         );
     }
 }

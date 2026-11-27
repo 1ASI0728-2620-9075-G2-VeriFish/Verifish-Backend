@@ -35,6 +35,8 @@ public class NotificationEntity {
 
     private String triggerHardwareStatus;
 
+    private Long pondId;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 

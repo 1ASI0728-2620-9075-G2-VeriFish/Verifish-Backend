@@ -11,7 +11,10 @@ public class ThresholdResourceFromEntityAssembler {
                 entity.getMinTemperature(),
                 entity.getMaxTemperature(),
                 entity.getMinTurbidity(),
-                entity.getMaxTurbidity()
+                entity.getMaxTurbidity(),
+                entity.getMinPh(),
+                entity.getMaxPh(),
+                entity.getEffectiveMinIca()
         );
     }
 }

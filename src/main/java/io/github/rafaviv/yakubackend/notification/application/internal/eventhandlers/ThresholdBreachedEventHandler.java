@@ -35,9 +35,10 @@ public class ThresholdBreachedEventHandler {
                 type,
                 event.message(),
                 event.targetUserId(),
+                event.triggerValue(),
+                event.triggerSensorType(),
                 null,
-                null,
-                null
+                event.pondId()
         );
 
         commandService.handle(command);
