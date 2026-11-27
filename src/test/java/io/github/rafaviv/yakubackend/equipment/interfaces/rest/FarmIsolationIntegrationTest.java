@@ -304,4 +304,29 @@ class FarmIsolationIntegrationTest {
                 .andExpect(content().string(not(containsString(OTHER_POND_NAME))))
                 .andExpect(content().string(not(containsString("PAICHE"))));
     }
+
+    @Test
+    @DisplayName("GET /api/v1/farms/me lets an operator read their farm without exposing the farm token")
+    void getOwnFarm_AsOperator_ReturnsFarmWithoutToken() throws Exception {
+        Farm farm = farmRepository.save(new Farm("Operator Farm", farmAUser.getId(), "Huanta"));
+        String token = tokenService.generateToken(farmAUser.getId(), "OPERATOR", farm.getId());
+
+        mockMvc.perform(get("/api/v1/farms/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(farm.getId()))
+                .andExpect(jsonPath("$.name").value("Operator Farm"))
+                .andExpect(content().string(not(containsString(farm.getFarmToken()))));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/users/{userId}/notifications of another user returns 403 Forbidden")
+    void getNotifications_OfAnotherUser_Returns403() throws Exception {
+        String token = tokenService.generateToken(farmBUser.getId(), "ADMIN", FARM_B_ID);
+
+        mockMvc.perform(get("/api/v1/users/{userId}/notifications", farmAUser.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
 }
+
