@@ -1,5 +1,7 @@
 package io.github.rafaviv.yakubackend.equipment.interfaces.rest;
 
+import io.github.rafaviv.yakubackend.equipment.interfaces.rest.resources.OwnFarmResource;
+import io.github.rafaviv.yakubackend.shared.security.FarmAccessGuard;
 import io.github.rafaviv.yakubackend.equipment.domain.model.commands.CreateFarmCommand;
 import io.github.rafaviv.yakubackend.equipment.domain.model.queries.GetFarmByIdQuery;
 import io.github.rafaviv.yakubackend.equipment.domain.model.queries.GetFarmsByOwnerIdQuery;
@@ -23,7 +25,11 @@ public class FarmController {
     private final FarmCommandService farmCommandService;
     private final FarmQueryService farmQueryService;
 
-    public FarmController(FarmCommandService farmCommandService, FarmQueryService farmQueryService) {
+    private final FarmAccessGuard farmAccessGuard;
+
+    public FarmController(FarmCommandService farmCommandService, FarmQueryService farmQueryService,
+                          FarmAccessGuard farmAccessGuard) {
+        this.farmAccessGuard = farmAccessGuard;
         this.farmCommandService = farmCommandService;
         this.farmQueryService = farmQueryService;
     }
@@ -71,6 +77,15 @@ public class FarmController {
                 .map(farm -> new FarmResource(farm.getId(), farm.getName(), farm.getOwnerId(), farm.getAddress(), farm.getFarmToken()))
                 .collect(Collectors.toList());
         return ResponseEntity.ok(resources);
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<OwnFarmResource> getOwnFarm() {
+        Long farmId = farmAccessGuard.requireCurrentFarmId();
+        return farmQueryService.handle(new GetFarmByIdQuery(farmId))
+                .map(farm -> ResponseEntity.ok(new OwnFarmResource(
+                        farm.getId(), farm.getName(), farm.getOwnerId(), farm.getAddress())))
+                .orElse(ResponseEntity.notFound().build());
     }
 
     @GetMapping("/{id}")

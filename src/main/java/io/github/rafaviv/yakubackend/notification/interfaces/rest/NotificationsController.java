@@ -1,5 +1,8 @@
 package io.github.rafaviv.yakubackend.notification.interfaces.rest;
 
+import io.github.rafaviv.yakubackend.iam.infrastructure.authorization.sfs.model.UserDetailsImpl;
+import io.github.rafaviv.yakubackend.shared.security.FarmAccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import io.github.rafaviv.yakubackend.notification.domain.models.queries.ListNotificationsQuery;
@@ -25,7 +28,9 @@ public class NotificationsController {
     }
 
     @GetMapping
-    public ResponseEntity<List<NotificationResponseResource>> getNotificationsByUserId(@PathVariable Long userId) {
+    public ResponseEntity<List<NotificationResponseResource>> getNotificationsByUserId(
+            @PathVariable Long userId, Authentication authentication) {
+        requireOwner(userId, authentication);
         var query = new ListNotificationsQuery(userId);
         var notifications = listNotificationsQueryHandler.handle(query);
 
@@ -37,8 +42,18 @@ public class NotificationsController {
     }
 
     @PatchMapping("/read")
-    public ResponseEntity<Void> markAllAsRead(@PathVariable Long userId) {
+    public ResponseEntity<Void> markAllAsRead(@PathVariable Long userId, Authentication authentication) {
+        requireOwner(userId, authentication);
         notificationJpaRepository.markAllAsReadByUserId(userId);
         return ResponseEntity.ok().build();
+    }
+
+    /** Notifications are private: only their recipient may read or update them. */
+    private void requireOwner(Long userId, Authentication authentication) {
+        if (authentication == null
+                || !(authentication.getPrincipal() instanceof UserDetailsImpl user)
+                || !user.getId().equals(userId)) {
+            throw new FarmAccessDeniedException();
+        }
     }
 }

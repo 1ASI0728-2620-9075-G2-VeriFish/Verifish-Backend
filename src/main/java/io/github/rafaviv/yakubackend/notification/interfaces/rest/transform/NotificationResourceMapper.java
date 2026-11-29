@@ -15,19 +15,23 @@ public class NotificationResourceMapper {
             resource.userId(),
             resource.value(),
             resource.sensorType(),
-            resource.hardwareStatus()
+            resource.hardwareStatus(),
+            null
         );
     }
 
     public static NotificationResponseResource toResource(Notification notification) {
+        var trigger = notification.getTriggerData();
+        boolean hasSensor = trigger != null && trigger.sensorType() != null;
         return new NotificationResponseResource(
             notification.getId(),
             notification.getType().name(),
             notification.getMessage(),
             notification.getRecipient().userId(),
-            notification.getTriggerData().value(),
-            notification.getTriggerData().sensorType() != null ? notification.getTriggerData().sensorType().name() : null,
-            notification.getTriggerData().hardwareStatus(),
+            trigger != null ? trigger.value() : null,
+            hasSensor ? trigger.sensorType().name() : null,
+            trigger != null ? trigger.hardwareStatus() : null,
+            trigger != null ? trigger.pondId() : null,
             notification.getCreatedAt()
         );
     }

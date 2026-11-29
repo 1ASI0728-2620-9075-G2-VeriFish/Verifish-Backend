@@ -5,6 +5,9 @@ public record ConfigureThresholdCommand(
         Double minTemperature,
         Double maxTemperature,
         Double minTurbidity,
-        Double maxTurbidity
+        Double maxTurbidity,
+        Double minPh,
+        Double maxPh,
+        Double ica
 ) {
 }

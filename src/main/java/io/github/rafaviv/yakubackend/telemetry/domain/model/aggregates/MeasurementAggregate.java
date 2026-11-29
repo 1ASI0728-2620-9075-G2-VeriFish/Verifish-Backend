@@ -27,6 +27,9 @@ public class MeasurementAggregate extends AbstractAggregateRoot<MeasurementAggre
     private Double maxValue;
     private Double averageValue;
 
+    /** Number of readings summarised; used to weight averages when periods are combined. */
+    private Integer sampleCount;
+
     @Column(nullable = false)
     private LocalDateTime periodStart;
 
@@ -44,5 +47,18 @@ public class MeasurementAggregate extends AbstractAggregateRoot<MeasurementAggre
         this.averageValue = averageValue;
         this.periodStart = periodStart;
         this.periodEnd = periodEnd;
+    }
+
+    public MeasurementAggregate(Long pondId, SensorType sensorType, Double minValue, Double maxValue, Double averageValue,
+                                Integer sampleCount, LocalDateTime periodStart, LocalDateTime periodEnd) {
+        this(pondId, sensorType, minValue, maxValue, averageValue, periodStart, periodEnd);
+        this.sampleCount = sampleCount;
+    }
+
+    public void recalculate(Double minValue, Double maxValue, Double averageValue, Integer sampleCount) {
+        this.minValue = minValue;
+        this.maxValue = maxValue;
+        this.averageValue = averageValue;
+        this.sampleCount = sampleCount;
     }
 }

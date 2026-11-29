@@ -25,6 +25,19 @@ public class Notification {
         this.createdAt = LocalDateTime.now();
     }
 
+    /** Rebuilds a stored notification, preserving its original creation date. */
+    public Notification(NotificationType type, String message, RecipientInfo recipient, TriggerSnapshot triggerData,
+                        LocalDateTime createdAt) {
+        if (type == null) throw new IllegalArgumentException("NotificationType cannot be null");
+        if (message == null || message.isBlank()) throw new IllegalArgumentException("Message cannot be blank");
+        if (recipient == null) throw new IllegalArgumentException("Recipient cannot be null");
+        this.type = type;
+        this.message = message;
+        this.recipient = recipient;
+        this.triggerData = triggerData;
+        this.createdAt = createdAt != null ? createdAt : LocalDateTime.now();
+    }
+
     public void setId(Long id) {
         if (this.id != null) throw new IllegalStateException("ID is already set");
         this.id = id;

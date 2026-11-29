@@ -9,5 +9,6 @@ public record SendNotificationCommand(
     Long userId,
     BigDecimal value,
     String sensorType,
-    String hardwareStatus
+    String hardwareStatus,
+    Long pondId
 ) {}

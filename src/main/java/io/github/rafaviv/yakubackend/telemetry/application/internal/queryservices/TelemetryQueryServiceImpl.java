@@ -10,6 +10,8 @@ import io.github.rafaviv.yakubackend.telemetry.domain.model.valueobjects.Species
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -40,7 +42,18 @@ public class TelemetryQueryServiceImpl implements TelemetryQueryService {
             case MONTHLY -> LocalDateTime.now().minusMonths(1);
             case YEARLY -> LocalDateTime.now().minusYears(1);
         };
-        return measurementAggregateRepository.findByPondIdAndPeriodStartGreaterThanEqual(query.pondId(), start);
+        List<MeasurementAggregate> hourly = measurementAggregateRepository
+                .findByPondIdAndPeriodStartGreaterThanEqual(query.pondId(), start);
+        // Hourly rows are returned as stored for the last day and combined for longer periods.
+        return switch (query.timeFilter()) {
+            case DAILY -> hourly.stream()
+                    .sorted(Comparator.comparing(MeasurementAggregate::getPeriodStart))
+                    .toList();
+            case WEEKLY, MONTHLY -> MeasurementRollup.combine(hourly,
+                    time -> time.truncatedTo(ChronoUnit.DAYS), time -> time.plusDays(1));
+            case YEARLY -> MeasurementRollup.combine(hourly,
+                    time -> time.truncatedTo(ChronoUnit.DAYS).withDayOfMonth(1), time -> time.plusMonths(1));
+        };
     }
 
     @Override

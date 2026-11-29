@@ -31,6 +31,7 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
         entity.setTriggerValue(notification.getTriggerData().value());
         entity.setTriggerSensorType(notification.getTriggerData().sensorType());
         entity.setTriggerHardwareStatus(notification.getTriggerData().hardwareStatus());
+        entity.setPondId(notification.getTriggerData().pondId());
         entity.setCreatedAt(notification.getCreatedAt());
 
         NotificationEntity savedEntity = jpaRepository.save(entity);
@@ -52,8 +53,9 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
 
     private Notification toDomainModel(NotificationEntity entity) {
         RecipientInfo recipient = new RecipientInfo(entity.getRecipientUserId());
-        TriggerSnapshot trigger = new TriggerSnapshot(entity.getTriggerValue(), entity.getTriggerSensorType(), entity.getTriggerHardwareStatus());
-        Notification notification = new Notification(entity.getType(), entity.getMessage(), recipient, trigger);
+        TriggerSnapshot trigger = new TriggerSnapshot(entity.getTriggerValue(), entity.getTriggerSensorType(), entity.getTriggerHardwareStatus(), entity.getPondId());
+        Notification notification = new Notification(entity.getType(), entity.getMessage(), recipient, trigger,
+                entity.getCreatedAt());
         notification.setId(entity.getId());
         return notification;
     }
