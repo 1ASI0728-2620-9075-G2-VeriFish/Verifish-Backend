@@ -73,7 +73,7 @@ public class AlertSystemSteps {
     public void estanqueConUmbralesYDispositivo(String speciesStr, String deviceId) {
         Species species = Species.valueOf(speciesStr.toUpperCase());
         if (!thresholdRepository.existsBySpecies(species)) {
-            thresholdRepository.save(new Threshold(species, 10.0, 18.0, 3.5, 4.5));
+            thresholdRepository.save(new Threshold(species, 10.0, 18.0, 0.0, 25.0));
         }
 
         Role opRole = roleRepository.findByName(Roles.OPERATOR)

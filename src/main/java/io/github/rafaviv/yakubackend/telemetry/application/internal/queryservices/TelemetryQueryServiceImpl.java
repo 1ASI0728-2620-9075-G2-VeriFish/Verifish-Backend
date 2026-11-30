@@ -19,14 +19,14 @@ public class TelemetryQueryServiceImpl implements TelemetryQueryService {
 
     private final SensorReadingRepository sensorReadingRepository;
     private final MeasurementAggregateRepository measurementAggregateRepository;
-    private final io.github.rafaviv.yakubackend.telemetry.infrastructure.persistence.jpa.repositories.ThresholdRepository thresholdRepository;
+    private final io.github.rafaviv.yakubackend.telemetry.application.internal.ThresholdService thresholdService;
 
     public TelemetryQueryServiceImpl(SensorReadingRepository sensorReadingRepository,
                                      MeasurementAggregateRepository measurementAggregateRepository,
-                                     io.github.rafaviv.yakubackend.telemetry.infrastructure.persistence.jpa.repositories.ThresholdRepository thresholdRepository) {
+                                     io.github.rafaviv.yakubackend.telemetry.application.internal.ThresholdService thresholdService) {
         this.sensorReadingRepository = sensorReadingRepository;
         this.measurementAggregateRepository = measurementAggregateRepository;
-        this.thresholdRepository = thresholdRepository;
+        this.thresholdService = thresholdService;
     }
 
     @Override
@@ -58,6 +58,6 @@ public class TelemetryQueryServiceImpl implements TelemetryQueryService {
 
     @Override
     public java.util.Optional<io.github.rafaviv.yakubackend.telemetry.domain.model.aggregates.Threshold> handle(io.github.rafaviv.yakubackend.telemetry.domain.model.queries.GetThresholdBySpeciesQuery query) {
-        return thresholdRepository.findBySpecies(Species.valueOf(query.species()));
+        return thresholdService.effective(query.farmId(), Species.valueOf(query.species()));
     }
 }

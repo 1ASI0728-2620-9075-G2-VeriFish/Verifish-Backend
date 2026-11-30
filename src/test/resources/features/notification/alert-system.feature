@@ -17,7 +17,7 @@ Característica: Sistema de Alertas Inteligentes
 
   Escenario: Alerta critica por multiples parametros fuera de rango
     Dado que existe un estanque de especie "TRUCHA" con umbrales configurados y dispositivo "DEV-ALT-02" vinculado
-    Cuando llega una lectura con temperatura "25.0" y turbidez "12.0" para "DEV-ALT-02"
+    Cuando llega una lectura con temperatura "25.0" y turbidez "40.0" para "DEV-ALT-02"
     Entonces se registra una notificacion de tipo "CRITICAL" para el administrador y el operador
 
   Escenario: Configuracion exitosa de umbrales por especie
