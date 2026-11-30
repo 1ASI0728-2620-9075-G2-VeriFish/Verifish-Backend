@@ -13,4 +13,5 @@ public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
     List<Equipment> findByFarmId(Long farmId);
     List<Equipment> findByStatus(EquipmentStatus status);
     java.util.Optional<Equipment> findByPhysicalCode(String physicalCode);
+    boolean existsByPhysicalCode(String physicalCode);
 }

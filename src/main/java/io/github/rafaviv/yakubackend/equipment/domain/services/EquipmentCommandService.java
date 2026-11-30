@@ -15,5 +15,5 @@ public interface EquipmentCommandService {
 
     void deleteEquipment(Long equipmentId);
 
-    void executeRemoteCommand(Long equipmentId);
+    io.github.rafaviv.yakubackend.edge.domain.model.aggregates.DeviceCommand executeRemoteCommand(Long equipmentId);
 }

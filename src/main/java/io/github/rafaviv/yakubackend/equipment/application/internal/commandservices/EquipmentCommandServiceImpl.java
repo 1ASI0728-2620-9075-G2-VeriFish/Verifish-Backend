@@ -15,6 +15,9 @@ import java.util.List;
 import java.util.ArrayList;
 import io.github.rafaviv.yakubackend.shared.infrastructure.messaging.mqtt.MqttPublisherConfig.MqttPublisher;
 import org.springframework.beans.factory.annotation.Autowired;
+import io.github.rafaviv.yakubackend.edge.application.DeviceCommandService;
+import io.github.rafaviv.yakubackend.edge.domain.model.aggregates.DeviceCommand;
+import io.github.rafaviv.yakubackend.equipment.domain.model.valueobjects.DeviceCodes;
 
 @Service
 public class EquipmentCommandServiceImpl implements EquipmentCommandService {
@@ -23,11 +26,14 @@ public class EquipmentCommandServiceImpl implements EquipmentCommandService {
     private final PondRepository pondRepository;
     private final SpringDomainEventPublisher eventPublisher;
 
+    private final DeviceCommandService deviceCommandService;
+
     @Autowired(required = false)
     private MqttPublisher mqttPublisher;
 
     public EquipmentCommandServiceImpl(EquipmentRepository equipmentRepository, PondRepository pondRepository,
-            SpringDomainEventPublisher eventPublisher) {
+            SpringDomainEventPublisher eventPublisher, DeviceCommandService deviceCommandService) {
+        this.deviceCommandService = deviceCommandService;
         this.equipmentRepository = equipmentRepository;
         this.pondRepository = pondRepository;
         this.eventPublisher = eventPublisher;
@@ -35,27 +41,26 @@ public class EquipmentCommandServiceImpl implements EquipmentCommandService {
 
     @Override
     public Optional<Equipment> registerEquipment(EquipmentType type, String name, String physicalCode, Long farmId) {
+        if (physicalCode != null && !physicalCode.isBlank()
+                && equipmentRepository.existsByPhysicalCode(physicalCode)) {
+            throw new IllegalStateException("Physical code already registered: " + physicalCode);
+        }
         Equipment equipment = new Equipment(type, name, physicalCode, farmId);
         Equipment savedEquipment = equipmentRepository.save(equipment);
 
-        try {
-            eventPublisher.publish(new EquipmentRegistrationRequested(savedEquipment.getId()));
-        } catch (Exception e) {
-            // Se asume que si el evento lanza una excepción es porque el plan no lo permite
-            throw new RuntimeException("El plan no permite más agregaciones", e);
-        }
+        eventPublisher.publish(new EquipmentRegistrationRequested(savedEquipment.getId()));
 
         return Optional.of(savedEquipment);
     }
 
     @Override
     public List<Equipment> registerIoTDevice(String deviceId, String deviceName, Long farmId) {
-        List<String> expectedCodes = List.of(
-                deviceId + "-B1",
-                deviceId + "-B2",
-                deviceId + "-TEMP",
-                deviceId + "-TURB"
-        );
+        if (deviceId == null || deviceId.isBlank()) {
+            throw new IllegalArgumentException("deviceId is required");
+        }
+        List<String> expectedCodes = DeviceCodes.SUFFIXES.stream()
+                .map(suffix -> deviceId + "-" + suffix)
+                .toList();
         boolean alreadyExists = expectedCodes.stream()
                 .anyMatch(code -> equipmentRepository.findByPhysicalCode(code).isPresent())
                 || equipmentRepository.findByPhysicalCode(deviceId).isPresent();
@@ -80,6 +85,11 @@ public class EquipmentCommandServiceImpl implements EquipmentCommandService {
                 .add(registerEquipment(EquipmentType.SENSOR, deviceName + " - Sensor Turb", deviceId + "-TURB", farmId)
                         .get());
 
+        // 5. Sensor de pH
+        createdEquipments
+                .add(registerEquipment(EquipmentType.SENSOR, deviceName + " - Sensor pH", deviceId + "-PH", farmId)
+                        .get());
+
         return createdEquipments;
     }
 
@@ -99,11 +109,12 @@ public class EquipmentCommandServiceImpl implements EquipmentCommandService {
 
         // Check if it's an IoT device piece and link the rest automatically
         String physicalCode = savedEquipment.getPhysicalCode();
-        if (physicalCode != null && physicalCode.matches(".*-(B1|B2|TEMP|TURB)$")) {
-            String deviceId = physicalCode.substring(0, physicalCode.lastIndexOf("-"));
-            List<Equipment> allEquipments = equipmentRepository.findAll();
-            for (Equipment eq : allEquipments) {
-                if (eq.getPhysicalCode() != null && eq.getPhysicalCode().startsWith(deviceId + "-")
+        if (DeviceCodes.isComponent(physicalCode)) {
+            String deviceId = DeviceCodes.deviceIdOf(physicalCode);
+            List<Equipment> farmEquipment = equipmentRepository.findByFarmId(savedEquipment.getFarmId());
+            for (Equipment eq : farmEquipment) {
+                if (DeviceCodes.isComponent(eq.getPhysicalCode())
+                        && DeviceCodes.deviceIdOf(eq.getPhysicalCode()).equals(deviceId)
                         && !eq.getId().equals(savedEquipment.getId())) {
                     if (eq.getPondId() == null || !eq.getPondId().equals(pond.getId())) {
                         eq.linkToPond(pond.getId());
@@ -137,7 +148,7 @@ public class EquipmentCommandServiceImpl implements EquipmentCommandService {
     }
 
     @Override
-    public void executeRemoteCommand(Long equipmentId) {
+    public DeviceCommand executeRemoteCommand(Long equipmentId) {
         var equipment = equipmentRepository.findById(equipmentId)
                 .orElseThrow(() -> new IllegalArgumentException("Equipment not found"));
 
@@ -149,21 +160,12 @@ public class EquipmentCommandServiceImpl implements EquipmentCommandService {
         if (physicalCode == null || !physicalCode.matches(".*-(B1|B2)$")) {
             throw new IllegalArgumentException("Equipment physical code does not support remote activation");
         }
-
-        String deviceId = physicalCode.substring(0, physicalCode.lastIndexOf("-"));
-        String pumpCode = physicalCode.substring(physicalCode.lastIndexOf("-") + 1);
-        String command = pumpCode.equals("B1") ? "PUMP1_ON" : "PUMP2_ON";
-
-        if (mqttPublisher != null) {
-            try {
-                mqttPublisher.publishToMqtt("yaku/command/devices/" + deviceId, command);
-                System.out.println("✅ Comando MQTT publicado a: yaku/command/devices/" + deviceId + " -> " + command);
-            } catch (Exception e) {
-                System.err.println("❌ Failed to publish MQTT command: " + e.getMessage());
-            }
-        } else {
-            System.err.println("❌ MQTT Publisher is NULL! No se pudo publicar.");
-            throw new IllegalArgumentException("Error interno: MQTT Publisher no está disponible en el backend");
+        if (equipment.getPondId() == null) {
+            throw new IllegalArgumentException("Equipment is not linked to any pond");
         }
+
+        String command = physicalCode.endsWith("-B1") ? "PUMP1_ON" : "PUMP2_ON";
+        return deviceCommandService.enqueue(equipment.getFarmId(), equipment.getPondId(), equipment.getId(),
+                DeviceCodes.deviceIdOf(physicalCode), command);
     }
 }
