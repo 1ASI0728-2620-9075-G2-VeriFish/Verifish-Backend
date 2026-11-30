@@ -52,6 +52,19 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.UNAUTHORIZED);
     }
 
+    @ExceptionHandler(io.github.rafaviv.yakubackend.shared.domain.exceptions.ResourceNotFoundException.class)
+    public ResponseEntity<ApiErrorResource> handleResourceNotFoundException(
+            io.github.rafaviv.yakubackend.shared.domain.exceptions.ResourceNotFoundException ex, WebRequest request) {
+
+        ApiErrorResource error = new ApiErrorResource(
+                ex.getMessage(),
+                HttpStatus.NOT_FOUND.value(),
+                "Not Found",
+                request.getDescription(false).replace("uri=", "")
+        );
+        return new ResponseEntity<>(error, HttpStatus.NOT_FOUND);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiErrorResource> handleIllegalArgumentException(
             IllegalArgumentException ex, WebRequest request) {

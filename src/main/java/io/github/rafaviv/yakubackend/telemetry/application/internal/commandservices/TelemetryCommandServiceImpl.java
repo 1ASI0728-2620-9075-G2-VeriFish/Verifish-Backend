@@ -36,6 +36,8 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
     @Autowired(required = false)
     private MqttPublisher mqttPublisher;
 
+    private static final java.time.Duration MAX_ALERT_AGE = java.time.Duration.ofMinutes(15);
+
     public TelemetryCommandServiceImpl(SensorReadingRepository sensorReadingRepository,
             ThresholdRepository thresholdRepository,
             SensorPondMappingRepository sensorPondMappingRepository,
@@ -55,10 +57,21 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
     public void handle(ProcessGroupedTelemetryCommand command) {
         // Resolvemos el pondId dinámicamente usando el deviceId
         Long pondId = equipmentContextFacade.getPondIdByDeviceId(command.deviceId());
+        store(command, pondId, java.time.LocalDateTime.now(), true);
+    }
 
+    @Override
+    @Transactional
+    public void handle(ProcessGroupedTelemetryCommand command, Long pondId, java.time.LocalDateTime measuredAt) {
+        // Readings replayed after an outage are kept as history but no longer raise alerts.
+        boolean recent = measuredAt.isAfter(java.time.LocalDateTime.now().minus(MAX_ALERT_AGE));
+        store(command, pondId, measuredAt, recent);
+    }
+
+    private void store(ProcessGroupedTelemetryCommand command, Long pondId, java.time.LocalDateTime now,
+            boolean evaluateRules) {
         // We will assume the pond is valid. Saving the raw readings for non-null
         // metrics
-        java.time.LocalDateTime now = java.time.LocalDateTime.now();
         if (command.temperature() != null) {
             sensorReadingRepository.save(new SensorReading(pondId, SensorType.TEMPERATURE,
                     new MeasurementValue(command.temperature(), "C"), now));
@@ -74,6 +87,10 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
         if (command.ph() != null) {
             sensorReadingRepository.save(new SensorReading(pondId, SensorType.PH,
                     new MeasurementValue(command.ph(), "pH"), now));
+        }
+
+        if (!evaluateRules) {
+            return;
         }
 
         try {

@@ -71,11 +71,11 @@ public class EquipmentRegistrationSteps {
                 .andReturn());
     }
 
-    @Y("se crean los 4 componentes del nodo IoT en estado {string}")
-    public void seCrean4Componentes(String expectedStatus) throws Exception {
+    @Y("se crean los 5 componentes del nodo IoT en estado {string}")
+    public void seCrean5Componentes(String expectedStatus) throws Exception {
         JsonNode root = objectMapper.readTree(context.getLastResult().getResponse().getContentAsString());
         assertTrue(root.isArray());
-        assertEquals(4, root.size());
+        assertEquals(5, root.size());
         for (JsonNode item : root) {
             assertEquals(expectedStatus, item.get("status").asText());
         }

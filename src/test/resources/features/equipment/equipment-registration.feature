@@ -18,7 +18,7 @@ Característica: Registro de Dispositivos IoT
   Escenario: Registro exitoso de nodo IoT completo
     Cuando registro un nodo IoT con deviceId "NODE-REG-01" y nombre "Nodo Norte" mediante POST /api/v1/equipment/iot-device
     Entonces el modulo de equipos responde con codigo 201
-    Y se crean los 4 componentes del nodo IoT en estado "AVAILABLE"
+    Y se crean los 5 componentes del nodo IoT en estado "AVAILABLE"
 
   Escenario: Error por nodo IoT duplicado
     Dado que ya existe un nodo IoT registrado con deviceId "NODE-DUP-01"

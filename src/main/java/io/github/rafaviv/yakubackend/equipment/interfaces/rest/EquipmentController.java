@@ -52,13 +52,15 @@ public class EquipmentController {
                 return ResponseEntity.badRequest().build();
             }
             return ResponseEntity.status(HttpStatus.CREATED).body(equipment.get());
-        } catch (RuntimeException e) {
-            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
 
     @PostMapping("/iot-device")
-    @Operation(summary = "Register a 4-component IoT device node (2 pumps and 2 sensors)")
+    @Operation(summary = "Register an IoT device node (2 pumps and 3 sensors: temperature, turbidity and pH)")
     public ResponseEntity<?> registerIoTDevice(@RequestBody RegisterIoTDeviceResource resource) {
         farmAccessGuard.requireSameFarm(resource.farmId());
         try {
@@ -133,7 +135,7 @@ public class EquipmentController {
     }
 
     @PostMapping("/{equipmentId}/command")
-    @Operation(summary = "Send remote activation command to an actuator via MQTT")
+    @Operation(summary = "Queue an activation order that the farm Edge will pick up")
     public ResponseEntity<?> executeRemoteCommand(@PathVariable Long equipmentId) {
         Optional<Equipment> equipment = equipmentQueryService.handle(new GetEquipmentByIdQuery(equipmentId));
         if (equipment.isEmpty()) {
@@ -141,12 +143,12 @@ public class EquipmentController {
         }
         farmAccessGuard.requireSameFarm(equipment.get().getFarmId());
         try {
-            equipmentCommandService.executeRemoteCommand(equipmentId);
-            return ResponseEntity.ok().build();
+            var command = equipmentCommandService.executeRemoteCommand(equipmentId);
+            return ResponseEntity.ok(java.util.Map.of(
+                    "commandId", command.getCommandId(),
+                    "status", command.getStatus().name()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Error executing command");
         }
     }
 }
