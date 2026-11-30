@@ -53,7 +53,8 @@ class ThresholdBreachTest {
     void setUp() {
         telemetryCommandService = new TelemetryCommandServiceImpl(
                 sensorReadingRepository,
-                thresholdRepository,
+                new io.github.rafaviv.yakubackend.telemetry.application.internal.ThresholdService(thresholdRepository,
+                        mock(io.github.rafaviv.yakubackend.telemetry.infrastructure.persistence.jpa.repositories.FarmThresholdRepository.class)),
                 sensorPondMappingRepository,
                 externalEquipmentService,
                 eventPublisher,

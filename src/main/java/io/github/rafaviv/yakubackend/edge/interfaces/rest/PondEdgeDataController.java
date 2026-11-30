@@ -71,6 +71,7 @@ public class PondEdgeDataController {
     private void requireAccess(Long pondId) {
         Long farmId = externalEquipmentService.getFarmIdByPondId(pondId)
                 .orElseThrow(() -> new ResourceNotFoundException("Pond not found: " + pondId));
-        farmAccessGuard.requireSameFarm(farmId);
+        farmAccessGuard.requirePondAccess(farmId,
+                externalEquipmentService.getAssignedOperatorIdByPondId(pondId).orElse(null));
     }
 }

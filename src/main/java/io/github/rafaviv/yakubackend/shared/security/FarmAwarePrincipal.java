@@ -6,5 +6,10 @@ package io.github.rafaviv.yakubackend.shared.security;
 public interface FarmAwarePrincipal {
 
     Long getFarmId();
+
+    /** The user id, or null when the principal does not represent a stored user. */
+    default Long getId() {
+        return null;
+    }
 }
 

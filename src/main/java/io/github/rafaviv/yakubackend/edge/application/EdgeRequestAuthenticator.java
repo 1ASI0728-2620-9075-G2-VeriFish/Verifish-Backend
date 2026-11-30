@@ -20,7 +20,11 @@ public class EdgeRequestAuthenticator {
 
     private final ReadingSignatureValidator signatureValidator;
 
-    public EdgeRequestAuthenticator(ReadingSignatureValidator signatureValidator) {
+    private final EdgeConnectionService connectionService;
+
+    public EdgeRequestAuthenticator(ReadingSignatureValidator signatureValidator,
+                                    EdgeConnectionService connectionService) {
+        this.connectionService = connectionService;
         this.signatureValidator = signatureValidator;
     }
 
@@ -57,6 +61,7 @@ public class EdgeRequestAuthenticator {
         if (!signatureValidator.isValid(farmId, payload, signature)) {
             throw rejected();
         }
+        connectionService.seen(farmId);
         return farmId;
     }
 

@@ -10,9 +10,9 @@ import io.github.rafaviv.yakubackend.equipment.domain.model.aggregates.Pond;
 import io.github.rafaviv.yakubackend.equipment.domain.model.valueobjects.DeviceCodes;
 import io.github.rafaviv.yakubackend.equipment.infrastructure.persistence.jpa.repositories.EquipmentRepository;
 import io.github.rafaviv.yakubackend.equipment.infrastructure.persistence.jpa.repositories.PondRepository;
+import io.github.rafaviv.yakubackend.telemetry.application.internal.ThresholdService;
 import io.github.rafaviv.yakubackend.telemetry.domain.model.aggregates.Threshold;
 import io.github.rafaviv.yakubackend.telemetry.domain.model.valueobjects.Species;
-import io.github.rafaviv.yakubackend.telemetry.infrastructure.persistence.jpa.repositories.ThresholdRepository;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -32,14 +32,14 @@ public class EdgeConfigService {
 
     private final PondRepository pondRepository;
     private final EquipmentRepository equipmentRepository;
-    private final ThresholdRepository thresholdRepository;
+    private final ThresholdService thresholdService;
     private final ObjectMapper objectMapper;
 
     public EdgeConfigService(PondRepository pondRepository, EquipmentRepository equipmentRepository,
-                             ThresholdRepository thresholdRepository, ObjectMapper objectMapper) {
+                             ThresholdService thresholdService, ObjectMapper objectMapper) {
         this.pondRepository = pondRepository;
         this.equipmentRepository = equipmentRepository;
-        this.thresholdRepository = thresholdRepository;
+        this.thresholdService = thresholdService;
         this.objectMapper = objectMapper;
     }
 
@@ -51,7 +51,7 @@ public class EdgeConfigService {
                         pond.getId(),
                         pond.getSpecies().name(),
                         deviceIdsOf(pond.getId(), equipment),
-                        thresholdsOf(pond.getSpecies().name()),
+                        thresholdsOf(farmId, pond.getSpecies().name()),
                         null))
                 .filter(pond -> !pond.deviceIds().isEmpty())
                 .toList();
@@ -69,14 +69,14 @@ public class EdgeConfigService {
                 .toList();
     }
 
-    private Thresholds thresholdsOf(String speciesName) {
+    private Thresholds thresholdsOf(Long farmId, String speciesName) {
         Species species;
         try {
             species = Species.valueOf(speciesName);
         } catch (IllegalArgumentException e) {
             return DEFAULTS;
         }
-        return thresholdRepository.findBySpecies(species).map(this::toResource).orElse(DEFAULTS);
+        return thresholdService.effective(farmId, species).map(this::toResource).orElse(DEFAULTS);
     }
 
     private Thresholds toResource(Threshold t) {

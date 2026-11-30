@@ -59,6 +59,7 @@ public class PondController {
         var query = new GetPondsByFarmIdQuery(farmId);
         var ponds = pondQueryService.handle(query);
         var resources = ponds.stream()
+                .filter(pond -> farmAccessGuard.canUsePond(pond.getAssignedOperatorId()))
                 .map(PondResourceFromEntityAssembler::toResourceFromEntity)
                 .collect(Collectors.toList());
         return ResponseEntity.ok(resources);
@@ -72,7 +73,7 @@ public class PondController {
         if (pond.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        farmAccessGuard.requireSameFarm(pond.get().getFarmId());
+        farmAccessGuard.requirePondAccess(pond.get().getFarmId(), pond.get().getAssignedOperatorId());
         var pondResource = PondResourceFromEntityAssembler.toResourceFromEntity(pond.get());
         return ResponseEntity.ok(pondResource);
     }
@@ -97,6 +98,9 @@ public class PondController {
     @PreAuthorize("hasRole('ADMIN') or hasRole('OPERATOR')")
     public ResponseEntity<List<PondResource>> getPondsByOperatorId(@PathVariable Long operatorId) {
         Long farmId = farmAccessGuard.requireCurrentFarmId();
+        if (!farmAccessGuard.canUsePond(operatorId)) {
+            throw new io.github.rafaviv.yakubackend.shared.security.FarmAccessDeniedException();
+        }
         var query = new GetPondsByAssignedOperatorIdQuery(operatorId);
         var ponds = pondQueryService.handle(query);
         var resources = ponds.stream()
@@ -113,6 +117,7 @@ public class PondController {
         var query = new GetPondsByFarmIdQuery(farmId);
         var ponds = pondQueryService.handle(query);
         var resources = ponds.stream()
+                .filter(pond -> farmAccessGuard.canUsePond(pond.getAssignedOperatorId()))
                 .map(PondResourceFromEntityAssembler::toResourceFromEntity)
                 .collect(Collectors.toList());
         return ResponseEntity.ok(resources);

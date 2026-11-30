@@ -1,5 +1,6 @@
 package io.github.rafaviv.yakubackend.telemetry.application.internal.commandservices;
 
+import io.github.rafaviv.yakubackend.telemetry.application.internal.ThresholdService;
 import java.math.BigDecimal;
 import io.github.rafaviv.yakubackend.telemetry.application.outboundservices.acl.ExternalEquipmentService;
 import io.github.rafaviv.yakubackend.telemetry.domain.model.aggregates.SensorReading;
@@ -9,17 +10,13 @@ import io.github.rafaviv.yakubackend.telemetry.domain.model.valueobjects.Measure
 import io.github.rafaviv.yakubackend.telemetry.domain.model.valueobjects.SensorType;
 import io.github.rafaviv.yakubackend.telemetry.infrastructure.persistence.jpa.repositories.SensorPondMappingRepository;
 import io.github.rafaviv.yakubackend.telemetry.infrastructure.persistence.jpa.repositories.SensorReadingRepository;
-import io.github.rafaviv.yakubackend.telemetry.infrastructure.persistence.jpa.repositories.ThresholdRepository;
 import io.github.rafaviv.yakubackend.telemetry.domain.model.valueobjects.Species;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
-import java.util.Locale;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.beans.factory.annotation.Autowired;
-import io.github.rafaviv.yakubackend.shared.infrastructure.messaging.mqtt.MqttPublisherConfig.MqttPublisher;
 
 @Service
 public class TelemetryCommandServiceImpl implements TelemetryCommandService {
@@ -27,25 +24,22 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
     private static final Logger log = LoggerFactory.getLogger(TelemetryCommandServiceImpl.class);
 
     private final SensorReadingRepository sensorReadingRepository;
-    private final ThresholdRepository thresholdRepository;
+    private final ThresholdService thresholdService;
     private final SensorPondMappingRepository sensorPondMappingRepository;
     private final ExternalEquipmentService externalEquipmentService;
     private final ApplicationEventPublisher eventPublisher;
     private final io.github.rafaviv.yakubackend.equipment.interfaces.acl.EquipmentContextFacade equipmentContextFacade;
 
-    @Autowired(required = false)
-    private MqttPublisher mqttPublisher;
-
     private static final java.time.Duration MAX_ALERT_AGE = java.time.Duration.ofMinutes(15);
 
     public TelemetryCommandServiceImpl(SensorReadingRepository sensorReadingRepository,
-            ThresholdRepository thresholdRepository,
+            ThresholdService thresholdService,
             SensorPondMappingRepository sensorPondMappingRepository,
             ExternalEquipmentService externalEquipmentService,
             ApplicationEventPublisher eventPublisher,
             io.github.rafaviv.yakubackend.equipment.interfaces.acl.EquipmentContextFacade equipmentContextFacade) {
         this.sensorReadingRepository = sensorReadingRepository;
-        this.thresholdRepository = thresholdRepository;
+        this.thresholdService = thresholdService;
         this.sensorPondMappingRepository = sensorPondMappingRepository;
         this.externalEquipmentService = externalEquipmentService;
         this.eventPublisher = eventPublisher;
@@ -98,7 +92,8 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
             String speciesName = externalEquipmentService.getSpeciesByPondId(pondId);
 
             // Carga de Reglas
-            thresholdRepository.findBySpecies(Species.valueOf(speciesName)).ifPresentOrElse(threshold -> {
+            thresholdService.effective(
+                    externalEquipmentService.getFarmIdByPondId(pondId).orElse(null), Species.valueOf(speciesName)).ifPresentOrElse(threshold -> {
                 int anomaliesCount = 0;
                 StringBuilder messageBuilder = new StringBuilder();
                 SensorType firstSensor = null;
@@ -185,44 +180,7 @@ public class TelemetryCommandServiceImpl implements TelemetryCommandService {
     @Transactional
     public Long handle(
             io.github.rafaviv.yakubackend.telemetry.domain.model.commands.ConfigureThresholdCommand command) {
-        var speciesEnum = Species.valueOf(command.species());
-        var thresholdOptional = thresholdRepository.findBySpecies(speciesEnum);
-
-        io.github.rafaviv.yakubackend.telemetry.domain.model.aggregates.Threshold threshold;
-
-        if (thresholdOptional.isPresent()) {
-            threshold = thresholdOptional.get();
-            threshold.update(
-                    command.minTemperature(),
-                    command.maxTemperature(),
-                    command.minTurbidity(),
-                    command.maxTurbidity());
-            threshold.configurePh(command.minPh(), command.maxPh());
-            threshold.configureMinIca(command.ica());
-            thresholdRepository.save(threshold);
-        } else {
-            threshold = new io.github.rafaviv.yakubackend.telemetry.domain.model.aggregates.Threshold(
-                    speciesEnum,
-                    command.minTemperature(),
-                    command.maxTemperature(),
-                    command.minTurbidity(),
-                    command.maxTurbidity());
-            threshold.configurePh(command.minPh(), command.maxPh());
-            threshold.configureMinIca(command.ica());
-            thresholdRepository.save(threshold);
-        }
-
-        // Publish to MQTT
-        if (mqttPublisher != null) {
-            try {
-                String message = String.format(Locale.US, "{\"maxTemp\": %.2f, \"maxTurb\": %.2f}",
-                        threshold.getMaxTemperature(), threshold.getMaxTurbidity());
-                mqttPublisher.publishToMqtt("yaku/config/thresholds/" + threshold.getSpecies(), message);
-            } catch (Exception e) {
-                log.error("Failed to publish thresholds to MQTT: {}", e.getMessage());
-            }
-        }
-
-        return threshold.getId();
+        // The farm Edge downloads the new values with its next configuration request.
+        return thresholdService.configure(command);
     }
 }
