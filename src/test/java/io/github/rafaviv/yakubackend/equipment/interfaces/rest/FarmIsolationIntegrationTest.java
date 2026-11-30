@@ -285,7 +285,9 @@ class FarmIsolationIntegrationTest {
         operatorUser.setAssignedFarmId(operatorFarm.getId());
         operatorUser = userRepository.save(operatorUser);
 
-        Pond ownPond = pondRepository.save(new Pond(operatorFarm.getId(), "Estanque-Operador", Species.TILAPIA, 180.0));
+        Pond assignedPond = new Pond(operatorFarm.getId(), "Estanque-Operador", Species.TILAPIA, 180.0);
+        assignedPond.assignOperator(operatorUser.getId());
+        Pond ownPond = pondRepository.save(assignedPond);
         Pond otherPond = pondRepository.save(new Pond(otherFarm.getId(), OTHER_POND_NAME, Species.PAICHE, 400.0));
 
         String token = userCommandService.generateTokenForUser(operatorUser);

@@ -48,4 +48,12 @@ public interface ExternalEquipmentService {
      * @return Optional containing the farmToken if the farm exists, empty otherwise
      */
     Optional<String> getFarmTokenByFarmId(Long farmId);
+
+    /**
+     * Retrieves the operator explicitly assigned to a pond, without falling back to the owner.
+     *
+     * @param pondId The identifier of the pond
+     * @return Optional containing the operator id, empty if the pond has none
+     */
+    Optional<Long> getAssignedOperatorIdByPondId(Long pondId);
 }

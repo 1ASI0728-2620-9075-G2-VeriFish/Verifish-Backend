@@ -68,6 +68,11 @@ public class PondSpeciesFacadeAdapter implements ExternalEquipmentService {
     }
 
     @Override
+    public Optional<Long> getAssignedOperatorIdByPondId(Long pondId) {
+        return pondRepository.findById(pondId).map(Pond::getAssignedOperatorId);
+    }
+
+    @Override
     public Optional<String> getFarmTokenByFarmId(Long farmId) {
         if (farmId == null) {
             return Optional.empty();

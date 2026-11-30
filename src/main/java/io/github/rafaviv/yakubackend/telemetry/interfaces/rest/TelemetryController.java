@@ -71,7 +71,8 @@ public class TelemetryController {
         if (pondFarmId.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        farmAccessGuard.requireSameFarm(pondFarmId.get());
+        farmAccessGuard.requirePondAccess(pondFarmId.get(),
+                externalEquipmentService.getAssignedOperatorIdByPondId(pondId).orElse(null));
 
         List<SensorReading> readings = telemetryQueryService.handle(new GetPondStatusQuery(pondId));
         if (readings == null || readings.isEmpty()) {
@@ -89,7 +90,8 @@ public class TelemetryController {
         if (pondFarmId.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        farmAccessGuard.requireSameFarm(pondFarmId.get());
+        farmAccessGuard.requirePondAccess(pondFarmId.get(),
+                externalEquipmentService.getAssignedOperatorIdByPondId(pondId).orElse(null));
 
         try {
             TimeFilter filter = TimeFilter.valueOf(timeFilter.toUpperCase());
