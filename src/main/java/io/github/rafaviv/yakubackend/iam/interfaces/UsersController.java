@@ -9,7 +9,6 @@ import io.github.rafaviv.yakubackend.iam.domain.model.exceptions.InvalidCredenti
 import io.github.rafaviv.yakubackend.iam.domain.model.exceptions.UserAccountDeactivatedException;
 import io.github.rafaviv.yakubackend.iam.domain.model.exceptions.UserAlreadyExistsException;
 import io.github.rafaviv.yakubackend.iam.domain.model.exceptions.UserNotFoundException;
-import io.github.rafaviv.yakubackend.iam.domain.model.queries.GetAllUsersQuery;
 import io.github.rafaviv.yakubackend.iam.domain.model.queries.GetUserByIdQuery;
 import io.github.rafaviv.yakubackend.iam.domain.model.queries.GetUserByUsernameQuery;
 import io.github.rafaviv.yakubackend.iam.domain.services.RoleValidationService;
@@ -28,6 +27,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import io.github.rafaviv.yakubackend.iam.infrastructure.authorization.sfs.model.UserDetailsImpl;
+import io.github.rafaviv.yakubackend.shared.security.FarmAccessDeniedException;
+import io.github.rafaviv.yakubackend.shared.security.FarmAccessGuard;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -50,11 +54,14 @@ public class UsersController {
     private final UserCommandServiceImpl userCommandService;
     private final UserQueryServiceImpl userQueryService;
     private final RoleValidationService roleValidationService;
+    private final FarmAccessGuard farmAccessGuard;
 
     public UsersController(
             UserCommandServiceImpl userCommandService,
             UserQueryServiceImpl userQueryService,
-            RoleValidationService roleValidationService) {
+            RoleValidationService roleValidationService,
+            FarmAccessGuard farmAccessGuard) {
+        this.farmAccessGuard = farmAccessGuard;
         this.userCommandService = userCommandService;
         this.userQueryService = userQueryService;
         this.roleValidationService = roleValidationService;
@@ -161,7 +168,7 @@ public class UsersController {
      * @return ResponseEntity with user information
      */
     @GetMapping("/by-username")
-    public ResponseEntity<?> getUserByUsername(@RequestParam String username) {
+    public ResponseEntity<?> getUserByUsername(@RequestParam String username, Authentication authentication) {
         try {
             LOGGER.debug("Processing getUserByUsername request for username: {}", username);
 
@@ -172,10 +179,13 @@ public class UsersController {
             }
 
             User user = userOptional.get();
+            requireVisible(user, authentication);
             UserResource userResource = UserResourceFromEntityAssembler.toResourceFromEntity(user);
 
             return ResponseEntity.ok(userResource);
 
+        } catch (FarmAccessDeniedException e) {
+            throw e;
         } catch (UserNotFoundException e) {
             LOGGER.warn("User not found with username: {}", username);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -194,7 +204,7 @@ public class UsersController {
      * @return ResponseEntity with user information
      */
     @GetMapping("/{id}")
-    public ResponseEntity<?> getUserById(@PathVariable Long id) {
+    public ResponseEntity<?> getUserById(@PathVariable Long id, Authentication authentication) {
         try {
             LOGGER.debug("Processing getUserById request for ID: {}", id);
 
@@ -206,10 +216,13 @@ public class UsersController {
             }
 
             User user = userOptional.get();
+            requireVisible(user, authentication);
             UserResource userResource = UserResourceFromEntityAssembler.toResourceFromEntity(user);
 
             return ResponseEntity.ok(userResource);
 
+        } catch (FarmAccessDeniedException e) {
+            throw e;
         } catch (Exception e) {
             LOGGER.error("Unexpected error retrieving user by id {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -218,43 +231,53 @@ public class UsersController {
     }
 
     /**
-     * Get all users
-     * 
-     * @param farmId optional farm ID to filter users
-     * @return ResponseEntity with list of all users
+     * Get the users of the authenticated administrator's farm
+     *
+     * @param farmId optional farm ID; it must be the administrator's own farm
+     * @return ResponseEntity with the users of that farm
      */
     @GetMapping
-    public ResponseEntity<?> getAllUsers(@RequestParam(required = false) Long farmId) {
-        try {
-            LOGGER.debug("Processing getAllUsers request. farmId: {}", farmId);
-
-            List<User> users;
-            if (farmId != null) {
-                users = userQueryService.handle(
-                        new io.github.rafaviv.yakubackend.iam.domain.model.queries.GetUsersByFarmIdQuery(farmId));
-            } else {
-                users = userQueryService
-                        .handle(new io.github.rafaviv.yakubackend.iam.domain.model.queries.GetAllUsersQuery());
-            }
-
-            List<UserResource> userResources = users.stream()
-                    .map(UserResourceFromEntityAssembler::toResourceFromEntity)
-                    .toList();
-
-            return ResponseEntity.ok(userResources);
-
-        } catch (Exception e) {
-            LOGGER.error("Unexpected error retrieving all users: {}", e.getMessage(), e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("An unexpected error occurred while retrieving users");
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<UserResource>> getAllUsers(@RequestParam(required = false) Long farmId) {
+        Long ownFarmId = farmAccessGuard.requireCurrentFarmId();
+        if (farmId != null) {
+            farmAccessGuard.requireSameFarm(farmId);
         }
+        List<UserResource> userResources = userQueryService
+                .handle(new io.github.rafaviv.yakubackend.iam.domain.model.queries.GetUsersByFarmIdQuery(ownFarmId))
+                .stream()
+                .map(UserResourceFromEntityAssembler::toResourceFromEntity)
+                .toList();
+        return ResponseEntity.ok(userResources);
+    }
+
+    /**
+     * Issue a new token for the authenticated user, so that changes such as a
+     * newly created farm apply without signing in again.
+     */
+    @PostMapping("/refresh")
+    @Operation(summary = "Issue a new token with the current permissions of the signed-in user")
+    public ResponseEntity<AuthenticationResponseResource> refreshToken(Authentication authentication) {
+        UserDetailsImpl principal = (UserDetailsImpl) authentication.getPrincipal();
+        User user = userQueryService.handle(new GetUserByIdQuery(principal.getId()))
+                .orElseThrow(FarmAccessDeniedException::new);
+        if (!user.getActive()) {
+            throw new FarmAccessDeniedException();
+        }
+        String token = userCommandService.generateTokenForUser(user);
+        return ResponseEntity.ok(AuthenticationResponseResource.of(
+                token, 604800L, UserResourceFromEntityAssembler.toResourceFromEntity(user)));
     }
 
     /**
      * Change user password
      */
     @PatchMapping("/{id}/password")
-    public ResponseEntity<?> changePassword(@PathVariable Long id, @RequestBody ChangePasswordResource resource) {
+    public ResponseEntity<?> changePassword(@PathVariable Long id, @RequestBody ChangePasswordResource resource,
+            Authentication authentication) {
+        if (!isSelf(id, authentication)) {
+            throw new FarmAccessDeniedException();
+        }
         try {
             userCommandService.changePassword(id, resource.currentPassword(), resource.newPassword());
             return ResponseEntity.ok().build();
@@ -286,5 +309,18 @@ public class UsersController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("An unexpected error occurred while retrieving available roles");
         }
+    }
+
+    /** A user can read their own account and the accounts assigned to their farm. */
+    private void requireVisible(User user, Authentication authentication) {
+        if (!isSelf(user.getId(), authentication)) {
+            farmAccessGuard.requireSameFarm(user.getFarmId());
+        }
+    }
+
+    private boolean isSelf(Long userId, Authentication authentication) {
+        return authentication != null
+                && authentication.getPrincipal() instanceof UserDetailsImpl principal
+                && principal.getId().equals(userId);
     }
 }

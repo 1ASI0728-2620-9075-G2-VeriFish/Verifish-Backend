@@ -10,6 +10,7 @@ import io.github.rafaviv.yakubackend.equipment.interfaces.rest.resources.PondRes
 import io.github.rafaviv.yakubackend.equipment.interfaces.rest.transform.CreatePondResource;
 import io.github.rafaviv.yakubackend.equipment.interfaces.rest.transform.PondResourceFromEntityAssembler;
 import io.github.rafaviv.yakubackend.shared.security.FarmAccessGuard;
+import io.github.rafaviv.yakubackend.shared.security.OperatorMembershipResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -27,10 +28,13 @@ public class PondController {
     private final PondCommandService pondCommandService;
     private final PondQueryService pondQueryService;
     private final FarmAccessGuard farmAccessGuard;
+    private final OperatorMembershipResolver operatorMembershipResolver;
 
     public PondController(PondCommandService pondCommandService,
                           PondQueryService pondQueryService,
-                          FarmAccessGuard farmAccessGuard) {
+                          FarmAccessGuard farmAccessGuard,
+                          OperatorMembershipResolver operatorMembershipResolver) {
+        this.operatorMembershipResolver = operatorMembershipResolver;
         this.pondCommandService = pondCommandService;
         this.pondQueryService = pondQueryService;
         this.farmAccessGuard = farmAccessGuard;
@@ -137,6 +141,9 @@ public class PondController {
         farmAccessGuard.requireSameFarm(existingPond.get().getFarmId());
         Long operatorId = body.get("operatorId");
         if (operatorId == null) return ResponseEntity.badRequest().build();
+        if (!operatorMembershipResolver.isOperatorOfFarm(operatorId, existingPond.get().getFarmId())) {
+            throw new IllegalArgumentException("The user is not an operator of this farm");
+        }
         return pondCommandService.assignOperator(pondId, operatorId)
                 .map(pond -> ResponseEntity.ok(PondResourceFromEntityAssembler.toResourceFromEntity(pond)))
                 .orElse(ResponseEntity.notFound().build());
