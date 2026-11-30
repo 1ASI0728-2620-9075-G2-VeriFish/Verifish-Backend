@@ -1,6 +1,13 @@
 package io.github.rafaviv.yakubackend.telemetry.interfaces.rest;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.rafaviv.yakubackend.equipment.interfaces.acl.EquipmentContextFacade;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import io.github.rafaviv.yakubackend.shared.security.FarmAccessGuard;
 import io.github.rafaviv.yakubackend.shared.security.InvalidReadingSignatureException;
 import io.github.rafaviv.yakubackend.telemetry.application.internal.ReadingSignatureValidator;
@@ -39,19 +46,22 @@ public class TelemetryController {
     private final FarmAccessGuard farmAccessGuard;
     private final ReadingSignatureValidator readingSignatureValidator;
     private final ObjectMapper objectMapper;
+    private final EquipmentContextFacade equipmentContextFacade;
 
     public TelemetryController(TelemetryQueryService telemetryQueryService,
                                TelemetryCommandService telemetryCommandService,
                                ExternalEquipmentService externalEquipmentService,
                                FarmAccessGuard farmAccessGuard,
                                ReadingSignatureValidator readingSignatureValidator,
-                               ObjectMapper objectMapper) {
+                               ObjectMapper objectMapper,
+                               EquipmentContextFacade equipmentContextFacade) {
         this.telemetryQueryService = telemetryQueryService;
         this.telemetryCommandService = telemetryCommandService;
         this.externalEquipmentService = externalEquipmentService;
         this.farmAccessGuard = farmAccessGuard;
         this.readingSignatureValidator = readingSignatureValidator;
         this.objectMapper = objectMapper;
+        this.equipmentContextFacade = equipmentContextFacade;
     }
 
     @GetMapping("/ponds/{pondId}/status")
@@ -111,12 +121,48 @@ public class TelemetryController {
             throw new InvalidReadingSignatureException("Invalid or missing HMAC signature");
         }
 
+        JsonNode body;
+        ProcessGroupedTelemetryCommand command;
         try {
-            ProcessGroupedTelemetryCommand command = objectMapper.readValue(rawBody, ProcessGroupedTelemetryCommand.class);
-            telemetryCommandService.handle(command);
-            return ResponseEntity.ok("Telemetry ingested successfully");
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            body = objectMapper.readTree(rawBody);
+            if (body == null || !body.isObject()) {
+                throw new IllegalArgumentException("The body must be a JSON object");
+            }
+            command = objectMapper.treeToValue(body, ProcessGroupedTelemetryCommand.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("Invalid telemetry payload");
+        }
+        if (command.deviceId() == null || command.deviceId().isBlank()) {
+            throw new IllegalArgumentException("deviceId is required");
+        }
+        if (command.temperature() == null && command.turbidity() == null
+                && command.ica() == null && command.ph() == null) {
+            throw new IllegalArgumentException("At least one reading is required");
+        }
+        LocalDateTime measuredAt = parseMeasuredAt(body);
+        Long pondId = equipmentContextFacade.getPondIdByDeviceId(farmId, command.deviceId());
+        telemetryCommandService.handle(command, pondId, measuredAt);
+        return ResponseEntity.ok("Telemetry ingested successfully");
+    }
+
+    /**
+     * Returns the measurement time in UTC. Without it, or when the sender's clock is ahead, the arrival
+     * time is used.
+     */
+    private LocalDateTime parseMeasuredAt(JsonNode body) {
+        LocalDateTime now = LocalDateTime.now();
+        if (!body.hasNonNull("measuredAt")) {
+            return now;
+        }
+        try {
+            Instant measuredAt = Instant.parse(body.get("measuredAt").asText());
+            if (measuredAt.isAfter(Instant.now().plusSeconds(300))) {
+                return now;
+            }
+            // The application runs in UTC, see YakuBackendApplication.
+            return LocalDateTime.ofInstant(measuredAt, ZoneOffset.UTC);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("measuredAt must be an ISO-8601 UTC timestamp");
         }
     }
 
