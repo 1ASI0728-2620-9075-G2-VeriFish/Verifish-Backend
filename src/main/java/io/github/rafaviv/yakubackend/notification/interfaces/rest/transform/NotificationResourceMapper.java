@@ -32,7 +32,8 @@ public class NotificationResourceMapper {
             hasSensor ? trigger.sensorType().name() : null,
             trigger != null ? trigger.hardwareStatus() : null,
             trigger != null ? trigger.pondId() : null,
-            notification.getCreatedAt()
+            notification.getCreatedAt(),
+            notification.getCategory().name()
         );
     }
 }

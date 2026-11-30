@@ -32,7 +32,8 @@ public class SendNotificationCommandService {
         RecipientInfo recipient = new RecipientInfo(command.userId());
         TriggerSnapshot triggerData = new TriggerSnapshot(command.value(), command.sensorType() != null ? SensorType.valueOf(command.sensorType()) : null, command.hardwareStatus(), command.pondId());
         
-        Notification notification = new Notification(command.type(), command.message(), recipient, triggerData);
+        Notification notification = new Notification(command.type(), command.message(), recipient, triggerData)
+                .categorizedAs(command.category());
         
         Notification savedNotification = notificationRepository.save(notification);
         

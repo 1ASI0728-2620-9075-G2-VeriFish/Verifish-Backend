@@ -12,5 +12,6 @@ public record NotificationResponseResource(
     String triggerSensorType,
     String triggerHardwareStatus,
     Long pondId,
-    LocalDateTime createdAt
+    LocalDateTime createdAt,
+    String category
 ) {}
