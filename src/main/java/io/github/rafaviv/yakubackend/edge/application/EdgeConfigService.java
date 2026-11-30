@@ -9,6 +9,7 @@ import io.github.rafaviv.yakubackend.equipment.domain.model.aggregates.Equipment
 import io.github.rafaviv.yakubackend.equipment.domain.model.aggregates.Pond;
 import io.github.rafaviv.yakubackend.equipment.domain.model.valueobjects.DeviceCodes;
 import io.github.rafaviv.yakubackend.equipment.infrastructure.persistence.jpa.repositories.EquipmentRepository;
+import io.github.rafaviv.yakubackend.equipment.infrastructure.persistence.jpa.repositories.MaintenanceRepository;
 import io.github.rafaviv.yakubackend.equipment.infrastructure.persistence.jpa.repositories.PondRepository;
 import io.github.rafaviv.yakubackend.telemetry.application.internal.ThresholdService;
 import io.github.rafaviv.yakubackend.telemetry.domain.model.aggregates.Threshold;
@@ -32,13 +33,16 @@ public class EdgeConfigService {
 
     private final PondRepository pondRepository;
     private final EquipmentRepository equipmentRepository;
+    private final MaintenanceRepository maintenanceRepository;
     private final ThresholdService thresholdService;
     private final ObjectMapper objectMapper;
 
     public EdgeConfigService(PondRepository pondRepository, EquipmentRepository equipmentRepository,
-                             ThresholdService thresholdService, ObjectMapper objectMapper) {
+                             ThresholdService thresholdService, ObjectMapper objectMapper,
+                             MaintenanceRepository maintenanceRepository) {
         this.pondRepository = pondRepository;
         this.equipmentRepository = equipmentRepository;
+        this.maintenanceRepository = maintenanceRepository;
         this.thresholdService = thresholdService;
         this.objectMapper = objectMapper;
     }
@@ -52,10 +56,17 @@ public class EdgeConfigService {
                         pond.getSpecies().name(),
                         deviceIdsOf(pond.getId(), equipment),
                         thresholdsOf(farmId, pond.getSpecies().name()),
-                        null))
+                        lastCareAt(pond.getId())))
                 .filter(pond -> !pond.deviceIds().isEmpty())
                 .toList();
         return new EdgeConfigResource(farmId, versionOf(ponds), ponds);
+    }
+
+    /** The Edge restarts the forecast window of a pond when this value changes. */
+    private String lastCareAt(Long pondId) {
+        return maintenanceRepository.findFirstByPondIdOrderByPerformedAtDescIdDesc(pondId)
+                .map(record -> record.getPerformedAt().toString())
+                .orElse(null);
     }
 
     private List<String> deviceIdsOf(Long pondId, List<Equipment> equipment) {
