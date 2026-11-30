@@ -6,15 +6,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.rafaviv.yakubackend.edge.application.DeviceCommandService;
 import io.github.rafaviv.yakubackend.edge.application.EdgeConfigService;
 import io.github.rafaviv.yakubackend.edge.application.EdgeRequestAuthenticator;
+import io.github.rafaviv.yakubackend.edge.application.PhForecastService;
 import io.github.rafaviv.yakubackend.edge.domain.model.aggregates.PhForecast;
 import io.github.rafaviv.yakubackend.edge.domain.model.valueobjects.CommandStatus;
-import io.github.rafaviv.yakubackend.edge.infrastructure.persistence.jpa.repositories.PhForecastRepository;
 import io.github.rafaviv.yakubackend.edge.interfaces.rest.resources.EdgeCommandResources.CommandState;
 import io.github.rafaviv.yakubackend.edge.interfaces.rest.resources.EdgeCommandResources.PendingCommand;
 import io.github.rafaviv.yakubackend.edge.interfaces.rest.resources.EdgeCommandResources.PendingCommands;
 import io.github.rafaviv.yakubackend.edge.interfaces.rest.resources.EdgeConfigResource;
-import io.github.rafaviv.yakubackend.shared.domain.exceptions.ResourceNotFoundException;
-import io.github.rafaviv.yakubackend.telemetry.application.outboundservices.acl.ExternalEquipmentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,18 +38,16 @@ public class EdgeController {
     private final EdgeRequestAuthenticator authenticator;
     private final EdgeConfigService configService;
     private final DeviceCommandService commandService;
-    private final PhForecastRepository forecastRepository;
-    private final ExternalEquipmentService externalEquipmentService;
+    private final PhForecastService forecastService;
     private final ObjectMapper objectMapper;
 
     public EdgeController(EdgeRequestAuthenticator authenticator, EdgeConfigService configService,
-                          DeviceCommandService commandService, PhForecastRepository forecastRepository,
-                          ExternalEquipmentService externalEquipmentService, ObjectMapper objectMapper) {
+                          DeviceCommandService commandService, PhForecastService forecastService,
+                          ObjectMapper objectMapper) {
         this.authenticator = authenticator;
         this.configService = configService;
         this.commandService = commandService;
-        this.forecastRepository = forecastRepository;
-        this.externalEquipmentService = externalEquipmentService;
+        this.forecastService = forecastService;
         this.objectMapper = objectMapper;
     }
 
@@ -124,14 +120,8 @@ public class EdgeController {
                 .modelVersion(requiredText(body, "modelVersion"))
                 .build();
 
-        if (!externalEquipmentService.getFarmIdByPondId(pondId).map(farmId::equals).orElse(false)) {
-            throw new ResourceNotFoundException("Pond not found in this farm: " + pondId);
-        }
-        if (forecastRepository.existsByForecastId(forecastId)) {
-            return ResponseEntity.ok(Map.of("forecastId", forecastId));
-        }
-        forecastRepository.save(forecast);
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("forecastId", forecastId));
+        HttpStatus status = forecastService.receive(farmId, forecast) ? HttpStatus.CREATED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(Map.of("forecastId", forecastId));
     }
 
     private JsonNode parse(String rawBody) {

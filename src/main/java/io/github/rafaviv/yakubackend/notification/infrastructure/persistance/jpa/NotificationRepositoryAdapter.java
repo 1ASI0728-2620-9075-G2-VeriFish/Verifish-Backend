@@ -2,6 +2,7 @@ package io.github.rafaviv.yakubackend.notification.infrastructure.persistance.jp
 
 import org.springframework.stereotype.Repository;
 import io.github.rafaviv.yakubackend.notification.domain.models.aggregates.Notification;
+import io.github.rafaviv.yakubackend.notification.domain.models.valueobjects.NotificationCategory;
 import io.github.rafaviv.yakubackend.notification.domain.models.valueobjects.RecipientInfo;
 import io.github.rafaviv.yakubackend.notification.domain.models.valueobjects.TriggerSnapshot;
 import io.github.rafaviv.yakubackend.notification.domain.services.NotificationRepository;
@@ -33,6 +34,7 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
         entity.setTriggerHardwareStatus(notification.getTriggerData().hardwareStatus());
         entity.setPondId(notification.getTriggerData().pondId());
         entity.setCreatedAt(notification.getCreatedAt());
+        entity.setCategory(notification.getCategory().name());
 
         NotificationEntity savedEntity = jpaRepository.save(entity);
         notification.setId(savedEntity.getId());
@@ -56,6 +58,9 @@ public class NotificationRepositoryAdapter implements NotificationRepository {
         TriggerSnapshot trigger = new TriggerSnapshot(entity.getTriggerValue(), entity.getTriggerSensorType(), entity.getTriggerHardwareStatus(), entity.getPondId());
         Notification notification = new Notification(entity.getType(), entity.getMessage(), recipient, trigger,
                 entity.getCreatedAt());
+        if (entity.getCategory() != null) {
+            notification.categorizedAs(NotificationCategory.valueOf(entity.getCategory()));
+        }
         notification.setId(entity.getId());
         return notification;
     }
