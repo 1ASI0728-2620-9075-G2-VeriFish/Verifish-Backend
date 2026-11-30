@@ -8,6 +8,7 @@ import io.github.rafaviv.yakubackend.iam.infrastructure.authorization.sfs.model.
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import io.github.rafaviv.yakubackend.shared.security.FarmAccessGuard;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,13 +18,17 @@ public class FarmTokenController {
 
     private final FarmTokenCommandService farmTokenCommandService;
 
-    public FarmTokenController(FarmTokenCommandService farmTokenCommandService) {
+    private final FarmAccessGuard farmAccessGuard;
+
+    public FarmTokenController(FarmTokenCommandService farmTokenCommandService, FarmAccessGuard farmAccessGuard) {
+        this.farmAccessGuard = farmAccessGuard;
         this.farmTokenCommandService = farmTokenCommandService;
     }
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<FarmTokenResource> createFarmToken(@PathVariable Long farmId) {
+        farmAccessGuard.requireSameFarm(farmId);
         CreateFarmTokenCommand command = new CreateFarmTokenCommand(farmId);
         var farmToken = farmTokenCommandService.handle(command);
         if (farmToken.isEmpty()) return ResponseEntity.badRequest().build();

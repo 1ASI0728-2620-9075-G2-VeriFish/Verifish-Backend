@@ -41,6 +41,10 @@ public class FarmController {
             (io.github.rafaviv.yakubackend.iam.infrastructure.authorization.sfs.model.UserDetailsImpl) authentication.getPrincipal();
         Long adminId = userDetails.getId();
         
+        if (!farmQueryService.handle(new GetFarmsByOwnerIdQuery(adminId)).isEmpty()) {
+            throw new IllegalStateException("This account already has a farm");
+        }
+
         CreateFarmCommand command = new CreateFarmCommand(resource.name(), adminId, resource.address());
         var farm = farmCommandService.handle(command);
         if (farm.isEmpty()) return ResponseEntity.badRequest().build();
@@ -54,6 +58,7 @@ public class FarmController {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteFarm(@PathVariable Long id) {
+        farmAccessGuard.requireSameFarm(id);
         try {
             farmCommandService.deleteFarm(id);
             return ResponseEntity.noContent().build();
@@ -91,6 +96,7 @@ public class FarmController {
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<FarmResource> getFarmById(@PathVariable Long id) {
+        farmAccessGuard.requireSameFarm(id);
         var query = new GetFarmByIdQuery(id);
         var farm = farmQueryService.handle(query);
         
@@ -107,6 +113,7 @@ public class FarmController {
     @PatchMapping("/{id}/token")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<FarmResource> regenerateToken(@PathVariable Long id) {
+        farmAccessGuard.requireSameFarm(id);
         return farmCommandService.regenerateToken(id)
                 .map(farm -> ResponseEntity.ok(new FarmResource(farm.getId(), farm.getName(), farm.getOwnerId(), farm.getAddress(), farm.getFarmToken())))
                 .orElse(ResponseEntity.notFound().build());
