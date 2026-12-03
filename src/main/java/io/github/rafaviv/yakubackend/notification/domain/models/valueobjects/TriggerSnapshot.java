@@ -5,6 +5,10 @@ import java.math.BigDecimal;
 public record TriggerSnapshot(
     BigDecimal value,
     SensorType sensorType,
-    String hardwareStatus
+    String hardwareStatus,
+    Long pondId
 ) {
+    public TriggerSnapshot(BigDecimal value, SensorType sensorType, String hardwareStatus) {
+        this(value, sensorType, hardwareStatus, null);
+    }
 }

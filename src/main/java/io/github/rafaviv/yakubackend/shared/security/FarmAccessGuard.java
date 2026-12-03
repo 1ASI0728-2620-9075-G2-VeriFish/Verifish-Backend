@@ -61,6 +61,41 @@ public class FarmAccessGuard {
         }
     }
 
+    /** The id of the authenticated user, or null if not available. */
+    public Long currentUserId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (isAuthenticated(authentication) && authentication.getPrincipal() instanceof FarmAwarePrincipal principal) {
+            return principal.getId();
+        }
+        return null;
+    }
+
+    /** True for operators, whose access is limited to the ponds assigned to them. */
+    public boolean isLimitedToAssignedPonds() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!isAuthenticated(authentication)) {
+            return false;
+        }
+        var roles = authentication.getAuthorities().stream().map(a -> a.getAuthority()).toList();
+        return roles.contains("ROLE_OPERATOR") && !roles.contains("ROLE_ADMIN");
+    }
+
+    /** True when the user may use a pond of their own farm. */
+    public boolean canUsePond(Long assignedOperatorId) {
+        return !isLimitedToAssignedPonds()
+                || (assignedOperatorId != null && assignedOperatorId.equals(currentUserId()));
+    }
+
+    /**
+     * Verifies the pond belongs to the user's farm and, for operators, that it is assigned to them.
+     */
+    public void requirePondAccess(Long pondFarmId, Long assignedOperatorId) {
+        requireSameFarm(pondFarmId);
+        if (!canUsePond(assignedOperatorId)) {
+            throw new FarmAccessDeniedException();
+        }
+    }
+
     private boolean isAuthenticated(Authentication authentication) {
         return authentication != null
                 && authentication.isAuthenticated()

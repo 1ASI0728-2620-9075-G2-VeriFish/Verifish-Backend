@@ -132,7 +132,9 @@ public class UserCommandServiceImpl implements UserCommandService {
         user.addRole(requestedRole);
         
         // Assign Farm ID and mark token as used if role is OPERATOR
-        Long assignedFarmId = command.farmId();
+        // The farm is never taken from the request: administrators get it by owning
+        // a farm and operators from their single-use invitation.
+        Long assignedFarmId = null;
         if (command.requestedRole() == Roles.OPERATOR && farmToken != null) {
             assignedFarmId = farmToken.getFarmId();
             farmToken.markAsUsed();

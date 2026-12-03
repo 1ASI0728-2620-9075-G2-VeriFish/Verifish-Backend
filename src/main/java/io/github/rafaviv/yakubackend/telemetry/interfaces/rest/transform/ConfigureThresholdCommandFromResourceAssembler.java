@@ -4,13 +4,17 @@ import io.github.rafaviv.yakubackend.telemetry.domain.model.commands.ConfigureTh
 import io.github.rafaviv.yakubackend.telemetry.interfaces.rest.resources.ConfigureThresholdResource;
 
 public class ConfigureThresholdCommandFromResourceAssembler {
-    public static ConfigureThresholdCommand toCommandFromResource(ConfigureThresholdResource resource) {
+    public static ConfigureThresholdCommand toCommandFromResource(ConfigureThresholdResource resource, Long farmId) {
         return new ConfigureThresholdCommand(
+                farmId,
                 resource.species(),
                 resource.minTemperature(),
                 resource.maxTemperature(),
                 resource.minTurbidity(),
-                resource.maxTurbidity()
+                resource.maxTurbidity(),
+                resource.minPh(),
+                resource.maxPh(),
+                resource.ica()
         );
     }
 }

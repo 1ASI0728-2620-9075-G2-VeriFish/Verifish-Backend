@@ -6,6 +6,7 @@ import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.AndroidConfig;
 import org.springframework.stereotype.Service;
 import io.github.rafaviv.yakubackend.notification.domain.models.aggregates.Notification;
+import io.github.rafaviv.yakubackend.notification.domain.models.valueobjects.NotificationCategory;
 import io.github.rafaviv.yakubackend.notification.domain.services.PushNotificationService;
 import java.util.List;
 
@@ -41,11 +42,17 @@ public class FcmClient implements PushNotificationService {
             var messageBuilder = MulticastMessage.builder()
                     .addAllTokens(fcmTokens)
                     .setNotification(com.google.firebase.messaging.Notification.builder()
-                            .setTitle("Alerta de Poza: " + notification.getType())
+                            .setTitle(notification.getCategory() == NotificationCategory.PREVENTIVE_PH
+                                    ? "Aviso preventivo de pH"
+                                    : "Alerta de Poza: " + notification.getType())
                             .setBody(finalBody)
                             .build())
                     .putData("notificationId", String.valueOf(notification.getId()))
-                    .putData("type", notification.getType().name());
+                    .putData("type", notification.getType().name())
+                    .putData("category", notification.getCategory().name());
+            if (notification.getTriggerData() != null && notification.getTriggerData().pondId() != null) {
+                messageBuilder.putData("pondId", String.valueOf(notification.getTriggerData().pondId()));
+            }
 
             // También pasamos los valores como datos estructurados (data payload)
             if (notification.getTriggerData() != null) {

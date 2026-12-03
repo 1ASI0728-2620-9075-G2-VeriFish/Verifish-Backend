@@ -168,6 +168,9 @@ public class TelemetryMonitoringSteps {
     @Dado("que el dispositivo {string} no esta vinculado a ningun estanque")
     public void dispositivoNoVinculado(String deviceId) {
         this.linkedDeviceId = deviceId;
+        // Registered in the farm but not assigned to a pond. Unknown devices are answered with 404.
+        equipmentRepository.save(
+                new Equipment(EquipmentType.SENSOR, "Sensor libre", deviceId, context.getFarm().getId()));
     }
 
     @Cuando("envia lecturas agrupadas con firma valida para {string}")

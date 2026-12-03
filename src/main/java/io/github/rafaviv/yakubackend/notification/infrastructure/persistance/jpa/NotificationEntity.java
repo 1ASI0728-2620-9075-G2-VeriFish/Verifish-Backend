@@ -35,6 +35,11 @@ public class NotificationEntity {
 
     private String triggerHardwareStatus;
 
+    private Long pondId;
+
+    /** Null in notifications stored before categories existed: they are threshold alerts. */
+    private String category;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 

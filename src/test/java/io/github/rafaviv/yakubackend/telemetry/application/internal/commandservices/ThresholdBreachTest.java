@@ -53,7 +53,8 @@ class ThresholdBreachTest {
     void setUp() {
         telemetryCommandService = new TelemetryCommandServiceImpl(
                 sensorReadingRepository,
-                thresholdRepository,
+                new io.github.rafaviv.yakubackend.telemetry.application.internal.ThresholdService(thresholdRepository,
+                        mock(io.github.rafaviv.yakubackend.telemetry.infrastructure.persistence.jpa.repositories.FarmThresholdRepository.class)),
                 sensorPondMappingRepository,
                 externalEquipmentService,
                 eventPublisher,
@@ -61,6 +62,7 @@ class ThresholdBreachTest {
         );
 
         Threshold truchaThreshold = new Threshold(Species.TRUCHA, 10.0, 18.0, 3.5, 4.5);
+        truchaThreshold.configurePh(6.5, 8.0);
         when(equipmentContextFacade.getPondIdByDeviceId(DEVICE_ID)).thenReturn(POND_ID);
         when(externalEquipmentService.getSpeciesByPondId(POND_ID)).thenReturn("TRUCHA");
         when(thresholdRepository.findBySpecies(Species.TRUCHA)).thenReturn(Optional.of(truchaThreshold));
@@ -69,7 +71,7 @@ class ThresholdBreachTest {
     @Test
     @DisplayName("Reading within thresholds does not publish ThresholdBreachedEvent")
     void withinThresholdsPublishesNoEvent() {
-        var command = new ProcessGroupedTelemetryCommand(DEVICE_ID, 14.0, 4.0, 90.0);
+        var command = new ProcessGroupedTelemetryCommand(DEVICE_ID, 14.0, 4.0, 90.0, 7.0);
 
         telemetryCommandService.handle(command);
 
@@ -80,7 +82,7 @@ class ThresholdBreachTest {
     @DisplayName("Single metric out of range publishes WARNING ThresholdBreachedEvent to operator")
     void singleAnomalyPublishesWarningEvent() {
         when(externalEquipmentService.getOperatorIdByPondId(POND_ID)).thenReturn(OPERATOR_ID);
-        var command = new ProcessGroupedTelemetryCommand(DEVICE_ID, 25.0, 4.0, 70.0);
+        var command = new ProcessGroupedTelemetryCommand(DEVICE_ID, 25.0, 4.0, 70.0, 7.0);
 
         telemetryCommandService.handle(command);
 
@@ -99,7 +101,7 @@ class ThresholdBreachTest {
     void twoAnomaliesPublishCriticalEventsToAdminAndOperator() {
         when(externalEquipmentService.getUserIdByPondId(POND_ID)).thenReturn(ADMIN_ID);
         when(externalEquipmentService.getOperatorIdByPondId(POND_ID)).thenReturn(OPERATOR_ID);
-        var command = new ProcessGroupedTelemetryCommand(DEVICE_ID, 25.0, 12.0, 40.0);
+        var command = new ProcessGroupedTelemetryCommand(DEVICE_ID, 25.0, 12.0, 40.0, 7.0);
 
         telemetryCommandService.handle(command);
 
@@ -111,5 +113,21 @@ class ThresholdBreachTest {
         assertTrue(events.stream().anyMatch(e -> ADMIN_ID.equals(e.targetUserId())));
         assertTrue(events.stream().anyMatch(e -> OPERATOR_ID.equals(e.targetUserId())));
     }
-}
 
+    @Test
+    @DisplayName("pH out of range publishes WARNING with the value that triggered it")
+    void phAnomalyPublishesWarningWithTriggerData() {
+        when(externalEquipmentService.getOperatorIdByPondId(POND_ID)).thenReturn(OPERATOR_ID);
+        var command = new ProcessGroupedTelemetryCommand(DEVICE_ID, 14.0, 4.0, 70.0, 8.6);
+
+        telemetryCommandService.handle(command);
+
+        ArgumentCaptor<ThresholdBreachedEvent> captor = ArgumentCaptor.forClass(ThresholdBreachedEvent.class);
+        verify(eventPublisher, times(1)).publishEvent(captor.capture());
+
+        ThresholdBreachedEvent event = captor.getValue();
+        assertEquals("WARNING", event.severity());
+        assertEquals("PH", event.triggerSensorType());
+        assertEquals(0, java.math.BigDecimal.valueOf(8.6).compareTo(event.triggerValue()));
+    }
+}

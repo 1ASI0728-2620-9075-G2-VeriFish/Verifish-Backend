@@ -1,5 +1,7 @@
 package io.github.rafaviv.yakubackend.equipment.interfaces.rest;
 
+import io.github.rafaviv.yakubackend.equipment.domain.model.queries.GetPondsByAssignedOperatorIdQuery;
+import org.springframework.security.access.prepost.PreAuthorize;
 import io.github.rafaviv.yakubackend.equipment.domain.model.aggregates.Equipment;
 import io.github.rafaviv.yakubackend.equipment.domain.model.queries.GetEquipmentByFarmIdQuery;
 import io.github.rafaviv.yakubackend.equipment.domain.model.queries.GetEquipmentByIdQuery;
@@ -41,6 +43,7 @@ public class EquipmentController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Register a single sensor or actuator")
     public ResponseEntity<?> registerEquipment(@RequestBody RegisterEquipmentResource resource) {
         farmAccessGuard.requireSameFarm(resource.farmId());
@@ -52,13 +55,16 @@ public class EquipmentController {
                 return ResponseEntity.badRequest().build();
             }
             return ResponseEntity.status(HttpStatus.CREATED).body(equipment.get());
-        } catch (RuntimeException e) {
-            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
 
     @PostMapping("/iot-device")
-    @Operation(summary = "Register a 4-component IoT device node (2 pumps and 2 sensors)")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Register an IoT device node (2 pumps and 3 sensors: temperature, turbidity and pH)")
     public ResponseEntity<?> registerIoTDevice(@RequestBody RegisterIoTDeviceResource resource) {
         farmAccessGuard.requireSameFarm(resource.farmId());
         try {
@@ -76,6 +82,7 @@ public class EquipmentController {
     }
 
     @PostMapping("/{equipmentId}/link/{pondId}")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Link an equipment item (or full IoT node) to a pond")
     public ResponseEntity<?> linkEquipmentToPond(@PathVariable Long equipmentId, @PathVariable Long pondId) {
         var equipmentOpt = equipmentQueryService.handle(new GetEquipmentByIdQuery(equipmentId));
@@ -104,7 +111,16 @@ public class EquipmentController {
         if (farmId != null) {
             farmAccessGuard.requireSameFarm(farmId);
         }
-        return ResponseEntity.ok(equipmentQueryService.handle(new GetEquipmentByFarmIdQuery(currentFarmId)));
+        var equipment = equipmentQueryService.handle(new GetEquipmentByFarmIdQuery(currentFarmId));
+        if (farmAccessGuard.isLimitedToAssignedPonds()) {
+            var ownPondIds = pondQueryService
+                    .handle(new GetPondsByAssignedOperatorIdQuery(farmAccessGuard.currentUserId()))
+                    .stream().map(pond -> pond.getId()).collect(java.util.stream.Collectors.toSet());
+            equipment = equipment.stream()
+                    .filter(e -> e.getPondId() != null && ownPondIds.contains(e.getPondId()))
+                    .toList();
+        }
+        return ResponseEntity.ok(equipment);
     }
 
     @GetMapping("/{id}")
@@ -113,11 +129,12 @@ public class EquipmentController {
         if (equipment.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Equipment not found with id: " + id);
         }
-        farmAccessGuard.requireSameFarm(equipment.get().getFarmId());
+        requireEquipmentAccess(equipment.get());
         return ResponseEntity.ok(equipment.get());
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteEquipment(@PathVariable Long id) {
         Optional<Equipment> equipment = equipmentQueryService.handle(new GetEquipmentByIdQuery(id));
         if (equipment.isEmpty()) {
@@ -133,20 +150,33 @@ public class EquipmentController {
     }
 
     @PostMapping("/{equipmentId}/command")
-    @Operation(summary = "Send remote activation command to an actuator via MQTT")
+    @Operation(summary = "Queue an activation order that the farm Edge will pick up")
     public ResponseEntity<?> executeRemoteCommand(@PathVariable Long equipmentId) {
         Optional<Equipment> equipment = equipmentQueryService.handle(new GetEquipmentByIdQuery(equipmentId));
         if (equipment.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        farmAccessGuard.requireSameFarm(equipment.get().getFarmId());
+        requireEquipmentAccess(equipment.get());
         try {
-            equipmentCommandService.executeRemoteCommand(equipmentId);
-            return ResponseEntity.ok().build();
+            var command = equipmentCommandService.executeRemoteCommand(equipmentId);
+            return ResponseEntity.ok(java.util.Map.of(
+                    "commandId", command.getCommandId(),
+                    "status", command.getStatus().name()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Error executing command");
         }
+    }
+
+    /** Operators only reach equipment installed in their assigned ponds. */
+    private void requireEquipmentAccess(io.github.rafaviv.yakubackend.equipment.domain.model.aggregates.Equipment equipment) {
+        farmAccessGuard.requireSameFarm(equipment.getFarmId());
+        if (!farmAccessGuard.isLimitedToAssignedPonds()) {
+            return;
+        }
+        var assignedOperatorId = equipment.getPondId() == null ? null : pondQueryService
+                .handle(new GetPondByIdQuery(equipment.getPondId()))
+                .map(pond -> pond.getAssignedOperatorId())
+                .orElse(null);
+        farmAccessGuard.requirePondAccess(equipment.getFarmId(), assignedOperatorId);
     }
 }
