@@ -1,0 +1,15 @@
+{
+  "name": "traceability-registry",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart contract of YakuTrace: public registry of certificate fingerprints.",
+  "scripts": {
+    "compile": "node compile.js",
+    "test": "node compile.js && node --test"
+  },
+  "devDependencies": {
+    "ethers": "^6.13.0",
+    "ganache": "^7.9.2",
+    "solc": "0.8.24"
+  }
+}

@@ -103,6 +103,16 @@ public class TraceabilityService {
         return certificate;
     }
 
+    /** Puts a certificate whose anchoring failed back in the queue. */
+    @Transactional
+    public TraceCertificate retryAnchor(Long certificateId) {
+        TraceCertificate certificate = certificateRepository.findById(certificateId)
+                .orElseThrow(() -> new ResourceNotFoundException("Certificate not found: " + certificateId));
+        farmAccessGuard.requireSameFarm(certificate.getFarmId());
+        certificate.retryAnchor(Instant.now());
+        return certificateRepository.save(certificate);
+    }
+
     @Transactional(readOnly = true)
     public Batch getBatch(Long batchId) {
         return ownedBatch(batchId);
