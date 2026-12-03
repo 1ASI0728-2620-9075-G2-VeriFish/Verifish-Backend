@@ -114,6 +114,8 @@ public class WebSecurityConfiguration {
                         .requestMatchers("/api/v1/telemetry/manual-ingest", "/api/v1/telemetry/manual-ingest/**").permitAll()
                         // Authenticated by the application with the farm's HMAC signature.
                         .requestMatchers("/api/v1/edge/**").permitAll()
+                        // Destination of the certificate QR: anyone can verify a certificate.
+                        .requestMatchers("/api/v1/public/**").permitAll()
                         // Lets errors keep their real status (404, 500) instead of turning into 401.
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(
