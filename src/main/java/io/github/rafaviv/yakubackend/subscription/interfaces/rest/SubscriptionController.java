@@ -7,6 +7,7 @@ import io.github.rafaviv.yakubackend.subscription.interfaces.rest.resources.Subs
 import io.github.rafaviv.yakubackend.subscription.interfaces.rest.transform.SubscriptionResourceFromEntityAssembler;
 import io.github.rafaviv.yakubackend.subscription.domain.model.aggregates.Subscription;
 import io.github.rafaviv.yakubackend.subscription.domain.ports.ExternalPaymentGateway;
+import io.github.rafaviv.yakubackend.shared.security.SelfAccess;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,6 +27,7 @@ public class SubscriptionController {
 
     @GetMapping("/{userId}")
     public ResponseEntity<SubscriptionResource> getSubscriptionByUserId(@PathVariable Long userId) {
+        SelfAccess.requireSelf(userId);
         return subscriptionQueryService.getUserSubscriptionStatus(userId)
                 .map(subscription -> ResponseEntity
                         .ok(SubscriptionResourceFromEntityAssembler.toResourceFromEntity(subscription)))
@@ -35,12 +37,14 @@ public class SubscriptionController {
     @PostMapping("/{userId}")
     public ResponseEntity<SubscriptionResource> subscribeUser(@PathVariable Long userId,
             @RequestBody SubscribeToPlanResource resource) {
+        SelfAccess.requireSelf(userId);
         Subscription subscription = subscriptionCommandService.subscribeUserToPlan(userId, resource.planId());
         return ResponseEntity.ok(SubscriptionResourceFromEntityAssembler.toResourceFromEntity(subscription));
     }
 
     @DeleteMapping("/{userId}")
     public ResponseEntity<Void> cancelSubscription(@PathVariable Long userId) {
+        SelfAccess.requireSelf(userId);
         subscriptionCommandService.cancelSubscription(userId);
         return ResponseEntity.noContent().build();
     }
@@ -48,6 +52,7 @@ public class SubscriptionController {
     @PostMapping("/{userId}/checkout")
     public ResponseEntity<java.util.Map<String, String>> createCheckoutSession(@PathVariable Long userId,
             @RequestBody SubscribeToPlanResource resource) {
+        SelfAccess.requireSelf(userId);
         return subscriptionQueryService.getPlanById(resource.planId())
                 .map(plan -> {
                     String checkoutUrl = externalPaymentGateway.createCheckoutSession(userId, plan);

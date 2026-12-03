@@ -1,5 +1,6 @@
 package io.github.rafaviv.yakubackend.notification.interfaces.rest;
 
+import io.github.rafaviv.yakubackend.shared.security.SelfAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -23,6 +24,7 @@ public class DeviceTokensController {
     @PostMapping
     @Operation(summary = "Register an FCM device token for push notifications")
     public ResponseEntity<Void> registerToken(@PathVariable Long userId, @RequestBody RegisterDeviceTokenRequestResource resource) {
+        SelfAccess.requireSelf(userId);
         var command = new RegisterDeviceTokenCommand(userId, resource.fcmToken());
         commandHandler.handle(command);
         return new ResponseEntity<>(HttpStatus.CREATED);
